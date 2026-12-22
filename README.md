@@ -10,7 +10,7 @@
 - [x] 2단계: 세포호흡 계산 엔진과 테스트
 - [x] 3단계: 광합성 계산 엔진과 테스트
 - [x] 4단계: 학습 데이터 생성
-- [ ] 5단계: PyTorch 신경망 학습과 평가
+- [ ] 5단계: PyTorch 신경망 학습과 평가 (코드 완성, 본 학습 진행 중)
 - [ ] 6단계: 사이트 화면
 - [ ] 7단계: 배포
 
@@ -103,6 +103,39 @@ python -m ml.dataset
 - `parameters.py`의 속도 상수나 ATP 환산값을 바꾸면 데이터를 다시 만들어야 합니다. 예전 데이터를 불러오면 안내가 나옵니다.
 - `data/` 폴더는 언제든 다시 만들 수 있어 GitHub에 올리지 않습니다.
 
+## AI 학습과 평가
+
+학습된 모델은 `saved_models/` 폴더에 저장됩니다. 본 학습이 끝난 모델은 준비되는 대로 올릴 예정입니다.
+
+짧게 시험해 보기(다른 폴더에 저장하므로 기본 모델은 그대로입니다):
+
+```bash
+python -m ml.train --mode photosynthesis --epochs 10 --output my_models
+```
+
+본 학습(두 모드 모두):
+
+```bash
+python -m ml.train
+```
+
+저장된 모델을 시험 데이터로 평가하기:
+
+```bash
+python -m ml.evaluate
+```
+
+Google Colab에서 학습하려면 [notebooks/train_colab.ipynb](https://colab.research.google.com/github/dpsej0129/lifescienceai/blob/claude/loving-hypatia-pt44o6/notebooks/train_colab.ipynb)를 엽니다.
+
+### AI의 구조
+
+1. 신경망이 현재 물질량과 환경 조건을 보고 다음 0.5분 동안의 **반응별 진행량**을 예측합니다.
+2. **다음 물질량 = 현재 물질량 + 반응 계수 행렬 × 진행량**으로 계산합니다. 신경망이 틀려도 탄소 총량은 보존됩니다.
+3. 남은 반응물보다 많이 쓰지 않도록 진행량을 제한해 음수를 막습니다.
+4. 예측한 상태를 다시 입력으로 넣어 끝까지 이어서 예측합니다.
+
+학습할 때는 한 단계 예측 오차와 여러 단계를 이어서 예측한 오차를 함께 줄입니다.
+
 ## 파이썬에서 직접 써 보기
 
 ```python
@@ -138,4 +171,10 @@ print(limiting_factors(result).loc[[4, 6, 15]])
 | `ml/modes.py` | 두 모드의 엔진, 입력 항목 연결 |
 | `ml/generate_data.py` | 상황별 무작위 조건으로 학습 데이터 생성 |
 | `ml/dataset.py` | 데이터 저장, 불러오기, 분할, 정규화 |
+| `ml/model.py` | 신경망과 음수 방지 장치 |
+| `ml/train.py` | 학습, 조기 종료, 모델 저장 |
+| `ml/evaluate.py` | 시험 데이터 평가, 단순 모델과 비교, 변화 방향 확인 |
+| `ml/predict.py` | 저장된 모델로 예측, 학습 범위 경고 |
+| `notebooks/train_colab.ipynb` | Google Colab 학습용 노트북 |
+| `saved_models/` | 학습된 모델 |
 | `tests/` | 보존 법칙, ATP 수율과 요구량, 조건별 변화 테스트 |

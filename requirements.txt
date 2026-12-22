@@ -1,4 +1,7 @@
+# 리눅스와 Streamlit Community Cloud에서 용량이 작은 CPU용 PyTorch를 받기 위한 주소
+--extra-index-url https://download.pytorch.org/whl/cpu
 numpy>=1.26
 scipy>=1.11
 pandas>=2.1
+torch>=2.2
 pytest>=8.0

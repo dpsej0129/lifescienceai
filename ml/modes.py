@@ -12,6 +12,7 @@ MODULES: dict[str, ModuleType] = {"respiration": respiration,
                                   "photosynthesis": photosynthesis}
 LABELS = {"respiration": "세포호흡", "photosynthesis": "광합성"}
 INPUTS = {"respiration": P.RESP_INPUTS, "photosynthesis": P.PHOTO_INPUTS}
+PRESETS = {"respiration": P.RESP_PRESETS, "photosynthesis": P.PHOTO_PRESETS}
 
 
 def engine_signature(mode: str) -> str:
