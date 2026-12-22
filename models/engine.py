@@ -16,6 +16,8 @@ import numpy as np
 import pandas as pd
 from scipy.integrate import solve_ivp
 
+from parameters import InputSpec
+
 MAX_STEPS = 5000          # 표시 간격의 최대 개수
 NEGATIVE_TOLERANCE = 1e-5  # 결과에서 수치 오차로 허용하는 음수의 크기(mmol)
 SOLVER_FLOOR = -1e-3       # 계산 도중 속도식에 넘기는 물질량의 최솟값(mmol)
@@ -135,6 +137,67 @@ def check_number(label: str, value: object) -> float:
     return number
 
 
+def check_input(specs: Mapping[str, InputSpec], key: object, value: object) -> float:
+    """입력 항목의 이름과 범위를 확인한다."""
+    if key not in specs:
+        raise InputError(f"알 수 없는 입력 항목입니다: {key}")
+    spec = specs[key]
+    number = check_number(spec.label, value)
+    if not spec.low <= number <= spec.high:
+        raise InputError(f"'{spec.label}'은(는) {spec.low:g}~{spec.high:g} 사이로 "
+                         f"입력해 주세요. (입력값: {number:g}, 단위: {spec.unit})")
+    if spec.choices and number not in spec.choices:
+        allowed = ", ".join(f"{c:g}" for c in spec.choices)
+        raise InputError(f"'{spec.label}'은(는) 다음 중 하나로 입력해 주세요: {allowed}")
+    return number
+
+
+def prepare_inputs(specs: Mapping[str, InputSpec],
+                   presets: Mapping[str, Mapping[str, float]],
+                   inputs: Mapping[str, float] | None,
+                   preset: str | None) -> dict[str, float]:
+    """기본값 → 프리셋 → 사용자 입력 순서로 덮어쓰고 검사한다."""
+    if preset is not None and preset not in presets:
+        raise InputError(f"없는 프리셋입니다: {preset} (가능: {', '.join(presets)})")
+    values = {key: spec.default for key, spec in specs.items()}
+    values.update(presets[preset] if preset else {})
+    values.update(inputs or {})
+    return {key: check_input(specs, key, value) for key, value in values.items()}
+
+
+def prepare_kinetics(defaults: Mapping[str, float],
+                     changes: Mapping[str, float] | None) -> dict[str, float]:
+    """기본 속도 상수에서 일부만 바꾼다."""
+    unknown = set(changes or {}) - set(defaults)
+    if unknown:
+        raise InputError(f"알 수 없는 속도 상수입니다: {', '.join(sorted(unknown))}")
+    return {**defaults, **(changes or {})}
+
+
+def prepare_events(specs: Mapping[str, InputSpec],
+                   events: Sequence[Mapping[str, float]],
+                   env_keys: Sequence[str],
+                   amount_keys: Sequence[str]) -> list[Event]:
+    """{"time": 10, "o2": 0} 꼴의 입력을 Event로 바꾼다."""
+    converted = []
+    for event in events:
+        change = dict(event)
+        if "time" not in change:
+            raise InputError("조건을 바꿀 시각(time)을 입력해 주세요.")
+        time = change.pop("time")
+        allowed = (*amount_keys, *env_keys)
+        for key in change:
+            if key not in allowed:
+                raise InputError(f"실행 도중에 바꿀 수 없는 항목입니다: {key} "
+                                 f"(가능: {', '.join(allowed)})")
+        checked = {key: check_input(specs, key, value) for key, value in change.items()}
+        converted.append(Event(
+            check_number("조건을 바꿀 시각", time),
+            env={key: v for key, v in checked.items() if key in env_keys},
+            amounts={key: v for key, v in checked.items() if key in amount_keys}))
+    return converted
+
+
 def make_times(t_end: object, dt: object) -> np.ndarray:
     t_end, dt = check_number("총 시간", t_end), check_number("표시 간격", dt)
     if t_end <= 0 or dt <= 0:
@@ -150,6 +213,11 @@ def make_times(t_end: object, dt: object) -> np.ndarray:
         raise InputError("총 시간이 표시 간격으로 나누어떨어지도록 입력해 주세요. "
                          "(예: 총 시간 30분, 표시 간격 0.5분)")
     return np.linspace(0.0, t_end, steps + 1)
+
+
+def saturation(concentration: float, half: float) -> float:
+    """미카엘리스-멘텐 식의 포화 비율: 물질이 없으면 0, 충분하면 1에 가깝다."""
+    return concentration / (half + concentration)
 
 
 def run(network: Network,
@@ -176,7 +244,7 @@ def run(network: Network,
 
     changes: dict[int, list[Event]] = {}
     for event in sorted(events, key=lambda e: e.time):
-        time = check_number("조건을 바꿀 시각", event.time)
+        time = event.time
         if not 0 <= time <= times[-1]:
             raise InputError(f"조건을 바꿀 시각은 0분에서 {times[-1]:g}분 사이여야 합니다.")
         changes.setdefault(round(time / (times[1] - times[0])), []).append(event)

@@ -2,3 +2,5 @@
 __pycache__/
 .pytest_cache/
 .streamlit/secrets.toml
+data/
+my_models/
