@@ -4,4 +4,7 @@ numpy>=1.26
 scipy>=1.11
 pandas>=2.1
 torch>=2.2
+streamlit>=1.69
+plotly>=7.2
+anthropic>=2.24
 pytest>=8.0

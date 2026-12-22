@@ -1,0 +1,12 @@
+[theme]
+base = "light"
+primaryColor = "#1668c7"
+
+[server]
+maxUploadSize = 20
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "viewer"

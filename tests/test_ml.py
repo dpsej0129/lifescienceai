@@ -231,3 +231,31 @@ def test_released_model(mode):
     from ml.evaluate import direction_checks
     checks = direction_checks(mode, load_predictor(mode).simulate)
     assert all(checks.values()), [name for name, ok in checks.items() if not ok]
+
+
+def test_uploaded_model_is_checked(tmp_path):
+    """사용자가 올린 파일: 정상 모델은 읽고, 이상한 파일은 한국어로 거절한다."""
+    import io
+
+    from ml.predict import read_predictor
+
+    data = generate("respiration", 20)
+    config = TrainConfig(hidden=(8,), epochs=1, batch=8, rollout=2)
+    good = make_checkpoint(train(data, config), data)
+
+    def upload(checkpoint):
+        buffer = io.BytesIO()
+        torch.save(checkpoint, buffer)
+        buffer.seek(0)
+        return buffer
+
+    assert read_predictor("respiration", upload(good)).mode == "respiration"
+    broken = {k: torch.full_like(v, float("nan")) for k, v in good["state_dict"].items()}
+    bad = [io.BytesIO(b"hello"), upload([1, 2]), upload({}), upload({**good, "dt": 0.001}),
+           upload({**good, "hidden": [10**9]}), upload({**good, "hidden": ["x"]}),
+           upload({**good, "train_ranges": {}}), upload({**good, "state_dict": broken})]
+    for source in bad:
+        with pytest.raises(ModelError):
+            read_predictor("respiration", source)
+    with pytest.raises(ModelError):
+        read_predictor("photosynthesis", upload(good))

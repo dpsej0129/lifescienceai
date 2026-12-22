@@ -11,8 +11,8 @@
 - [x] 3단계: 광합성 계산 엔진과 테스트
 - [x] 4단계: 학습 데이터 생성
 - [ ] 5단계: PyTorch 신경망 학습과 평가 (코드 완성, 본 학습 진행 중)
-- [ ] 6단계: 사이트 화면
-- [ ] 7단계: 배포
+- [x] 6단계: 사이트 화면
+- [ ] 7단계: 배포 (준비 완료, 계정 연결 필요 → [배포하기](#배포하기))
 
 ## 설치
 
@@ -55,7 +55,20 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 ## 실행
 
-프리셋별 결과 요약:
+사이트 열기:
+
+```bash
+python -m streamlit run app.py
+```
+
+브라우저에 `http://localhost:8501`이 열립니다. 끝낼 때는 터미널에서 `Ctrl+C`를 누릅니다.
+아래가 되면 정상입니다.
+
+- 홈에서 "세포호흡 시작"을 누르면 그림, 해설, 그래프가 나온다.
+- 프리셋 "산소 부족"을 고르고 "실행"을 누르면 젖산이 늘어나는 그래프가 나온다.
+- "▶ 재생"을 누르면 시간이 흐르며 그림의 활발한 장소가 바뀐다.
+
+프리셋별 결과 요약(터미널):
 
 ```bash
 python -m models.respiration
@@ -70,6 +83,70 @@ python -m models.photosynthesis
 ```bash
 python -m pytest
 ```
+
+## 배포하기
+
+GitHub 저장소를 [Streamlit Community Cloud](https://share.streamlit.io)에 연결하면 누구나 열 수 있는 주소가 생깁니다.
+
+1. <https://share.streamlit.io>에서 **GitHub 계정으로 로그인**하고 저장소 접근을 허용합니다.
+2. 오른쪽 위 **Create app**을 누르고, GitHub에 있는 앱을 배포하는 항목을 고릅니다.
+3. 아래처럼 입력합니다.
+
+   | 항목 | 값 |
+   |---|---|
+   | Repository | `dpsej0129/lifescienceai` |
+   | Branch | `claude/loving-hypatia-pt44o6` |
+   | Main file path | `app.py` |
+   | App URL | 원하는 주소 |
+
+4. **Advanced settings**에서 Python 버전을 **3.11**로 고릅니다(테스트한 버전).
+5. **Deploy**를 누릅니다. 처음에는 PyTorch를 설치하느라 몇 분 걸릴 수 있습니다.
+6. 홈 화면이 열리고 세포호흡 페이지의 예측 방식에 "AI 예측"이 보이면 성공입니다.
+
+화면 이름은 Streamlit 쪽 변경에 따라 조금 다를 수 있습니다.
+
+### LLM 해설 켜기(선택)
+
+키가 없어도 규칙 기반 해설로 모두 작동합니다. 켜려면 앱의 **Settings → Secrets**에 아래 한 줄을 넣습니다. **키를 코드나 GitHub에 올리지 마세요.**
+
+```toml
+ANTHROPIC_API_KEY = "발급받은 키"
+```
+
+- 키는 <https://platform.claude.com>에서 만들며, 사용한 만큼 요금이 나옵니다.
+- 비용이 커지지 않도록 접속 1회당 10번, 사이트 전체 하루 200번으로 제한합니다(`parameters.py`의 `LLM_PER_SESSION`, `LLM_PER_DAY`). 하루 횟수는 앱이 다시 시작되면 0부터 셉니다. 키를 만든 곳에서도 사용 한도를 걸어 두세요.
+- 답에 예측 결과에 없는 수치가 있으면 표시하지 않습니다.
+- 내 컴퓨터에서는 `.streamlit/secrets.toml.example`을 `.streamlit/secrets.toml`로 복사해 키를 적습니다. 이 파일은 GitHub에 올라가지 않습니다.
+
+### 고친 뒤 다시 배포하기
+
+GitHub의 같은 브랜치에 올리면 사이트에 자동으로 반영됩니다.
+
+```bash
+python -m pytest
+```
+
+```bash
+git add -A
+```
+
+```bash
+git commit -m "고친 내용"
+```
+
+```bash
+git push
+```
+
+반영되지 않으면 앱 오른쪽 아래 **Manage app** 메뉴에서 **Reboot app**을 누릅니다. 오류 내용도 여기서 볼 수 있습니다.
+
+### AI 모델 바꾸기
+
+Colab이나 내 컴퓨터에서 본 학습을 마치면 `saved_models/`의 `respiration.pt`, `photosynthesis.pt`를 새 파일로 바꾸어 위와 같이 올립니다. `parameters.py`의 속도 상수를 바꾸면 이전 모델은 자동으로 쓰지 않고 계산 엔진으로 작동하므로, 데이터를 다시 만들고 학습시켜야 합니다.
+
+### 공개 사이트의 제한
+
+AI 학습실은 데이터 200개, 40회까지만 학습하는 체험용입니다. 결과는 그 사용자의 접속에만 적용되고 기본 모델은 바뀌지 않습니다. 동시에 2명까지 학습할 수 있습니다.
 
 ## AI 학습 데이터 만들기
 
@@ -164,6 +241,11 @@ print(limiting_factors(result).loc[[4, 6, 15]])
 
 | 파일 | 내용 |
 |---|---|
+| `app.py`, `pages/` | 사이트의 시작점과 7개 페이지 |
+| `ui.py` | 여러 페이지가 함께 쓰는 입력 양식, 캐시, 결과 화면 |
+| `visualization.py` | 그래프와 세포 소기관 그림 |
+| `explainer.py` | 규칙 기반 해설과 선택형 LLM 해설 |
+| `quiz_data.py` | 퀴즈 문제와 정답 해설 |
 | `parameters.py` | 용어, ATP 환산값, 속도 상수, 기본값, 프리셋(단위와 출처 표시) |
 | `models/engine.py` | 두 모드가 함께 쓰는 미분방정식 계산 틀 |
 | `models/respiration.py` | 세포호흡 반응식과 속도식 |

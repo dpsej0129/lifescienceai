@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import BinaryIO, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -45,14 +45,21 @@ class Predictor:
             self.dt = float(checkpoint["dt"])
             self.t_end = float(checkpoint["t_end"])
             self.train_ranges = {k: tuple(v) for k, v in checkpoint["train_ranges"].items()}
+            hidden = [int(size) for size in checkpoint["hidden"]]
+            if (self.dt != P.ML_DT or not self.t_end > 0
+                    or set(self.train_ranges) != set(INPUTS[self.mode])
+                    or not 1 <= len(hidden) <= 3 or not all(1 <= h <= 1024 for h in hidden)):
+                raise ModelError("모델 파일의 설정이 올바르지 않습니다.")
             self.info = {k: checkpoint[k] for k in
                          ("simulations", "config", "best_epoch", "stopped", "history",
                           "metrics")}
             self.model = ExtentNet(*reaction_matrices(self.network),
                                    env_size=len(self.module.ENV_KEYS),
-                                   hidden=checkpoint["hidden"])
+                                   hidden=hidden)
             self.model.load_state_dict(checkpoint["state_dict"])
-        except (KeyError, TypeError, AttributeError) as error:
+            if not all(torch.isfinite(v).all() for v in self.model.state_dict().values()):
+                raise ModelError("모델 파일에 계산할 수 없는 값이 들어 있습니다.")
+        except (KeyError, TypeError, AttributeError, ValueError) as error:
             raise ModelError("모델 파일의 내용이 올바르지 않습니다.") from error
         except RuntimeError as error:
             if isinstance(error, ModelError):
@@ -147,11 +154,16 @@ def load_predictor(mode: str, path: str | Path | None = None) -> Predictor:
     path = Path(path) if path else MODEL_DIR / f"{mode}.pt"
     if not path.exists():
         raise ModelError(f"학습된 모델이 없습니다: {path.name}")
+    return read_predictor(mode, path)
+
+
+def read_predictor(mode: str, source: str | Path | BinaryIO) -> Predictor:
+    """파일 경로나 업로드한 파일에서 모델을 읽는다."""
     try:
         # weights_only=True: 파일에 숨은 코드가 실행되지 않도록 값만 읽는다.
-        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+        checkpoint = torch.load(source, map_location="cpu", weights_only=True)
     except Exception as error:
-        raise ModelError(f"모델 파일을 읽을 수 없습니다: {path.name}") from error
+        raise ModelError("모델 파일을 읽을 수 없습니다.") from error
     if not isinstance(checkpoint, dict):
         raise ModelError("모델 파일의 내용이 올바르지 않습니다.")
     predictor = Predictor(checkpoint)
