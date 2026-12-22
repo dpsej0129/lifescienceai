@@ -276,3 +276,51 @@ def _chloroplast(lv: dict[str, str], T: dict[str, str], light: bool) -> str:
         _arrow(330, 407, 330, 444, lv["glucose_synthesis"]),
         _text(318, 440, "G3P → 엽록체 밖에서 포도당 합성", 12, "end", 700),
     ])
+
+
+def membrane_diagram(name: str, top: str, membrane: str, bottom: str, donor: str,
+                     acceptor: str,
+                     pump_up: bool, energy: str) -> str:
+    """막을 가운데 두고 H+의 능동수송과 촉진확산을 그린다."""
+    def arrow(x: int, up: bool, color: str) -> str:
+        a, b = (212, 92) if up else (92, 212)
+        d = 12 if up else -12
+        return (f'<line x1="{x}" y1="{a}" x2="{x}" y2="{b + d}" stroke="{color}" '
+                f'stroke-width="5"/><polygon points="{x},{b} {x - 9},{b + d} {x + 9},{b + d}" '
+                f'fill="{color}"/>')
+
+    def text(x: int, y: int, s: str, size: int = 12, weight: int = 400) -> str:
+        return (f'<text x="{x}" y="{y}" text-anchor="middle" font-size="{size}" '
+                f'font-weight="{weight}" fill="#191919">{s}</text>')
+
+    high, low = "#ffe3a6", "#eef6ff"
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 300" role="img" '
+        f'aria-label="{name}: H+는 {bottom if pump_up else top}에서 '
+        f'{top if pump_up else bottom}(으)로 능동수송된다" '
+        f'font-family="sans-serif">'
+        f'<rect width="360" height="122" rx="10" fill="{high if pump_up else low}"/>'
+        f'<rect y="180" width="360" height="120" rx="10" fill="{low if pump_up else high}"/>'
+        f'<rect y="122" width="360" height="58" fill="#e8d3c4"/>'
+        + text(180, 22, top + (" · H+ 많음" if pump_up else " · H+ 적음"), 13, 700)
+        + text(180, 290, bottom + (" · H+ 적음" if pump_up else " · H+ 많음"), 13, 700)
+        + arrow(110, pump_up, "#1668c7") + arrow(268, not pump_up, "#a86400")
+        + '<rect x="30" y="132" width="160" height="38" rx="8" fill="#fff" stroke="#1668c7"/>'
+        + '<rect x="208" y="132" width="120" height="38" rx="8" fill="#fff" stroke="#a86400"/>'
+        + text(110, 148, "전자전달계", 13, 700) + text(110, 163, f"{donor} → {acceptor}", 11)
+        + text(268, 155, "ATP 합성효소", 13, 700)
+        + text(110, 80 if pump_up else 232, "H+ 능동수송", 12, 700)
+        + text(268, 232 if pump_up else 80, "H+ 촉진확산", 12, 700)
+        + text(268, 250 if pump_up else 62, "ATP 생성", 12)
+        + text(110, 250 if pump_up else 62, energy, 11)
+        + text(180, 194 if pump_up else 118, membrane, 11)
+        + "</svg>")
+
+
+def electron_transport_diagram(mode: str) -> str:
+    T = P.TERMS
+    if mode == "respiration":
+        return membrane_diagram("마이토콘드리아", T["intermembrane"], "내막", "바탕질",
+                                "NADH·FADH2", "O2", True, "화학에너지(NADH·FADH2)")
+    return membrane_diagram("엽록체", T["stroma"], T["thylakoid_membrane"], T["lumen"],
+                            "H2O", "NADP+", False, "빛에너지")

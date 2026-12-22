@@ -10,9 +10,9 @@
 - [x] 2단계: 세포호흡 계산 엔진과 테스트
 - [x] 3단계: 광합성 계산 엔진과 테스트
 - [x] 4단계: 학습 데이터 생성
-- [ ] 5단계: PyTorch 신경망 학습과 평가 (광합성 완료, 세포호흡 본 학습 중)
+- [x] 5단계: PyTorch 신경망 학습과 평가
 - [x] 6단계: 사이트 화면
-- [ ] 7단계: 배포 (준비 완료, 계정 연결 필요 → [배포하기](#배포하기))
+- [ ] 7단계: 배포 (GitHub Pages용 사이트 완성, 저장소 설정에서 켜기만 하면 됨 → [배포하기](#배포하기))
 
 ## 설치
 
@@ -85,6 +85,37 @@ python -m pytest
 ```
 
 ## 배포하기
+
+### GitHub Pages(추천)
+
+`docs/` 폴더에 서버 없이 브라우저 안에서 도는 사이트가 들어 있습니다. 저장소 주인이 한 번만 켜면 됩니다.
+
+1. 저장소의 [Settings → Pages](https://github.com/dpsej0129/lifescienceai/settings/pages)를 엽니다.
+2. **Source**에서 **Deploy from a branch**를 고릅니다.
+3. **Branch**에서 `claude/loving-hypatia-pt44o6`, 폴더는 `/docs`를 고르고 **Save**를 누릅니다.
+4. 몇 분 뒤 <https://dpsej0129.github.io/lifescienceai/>를 엽니다.
+
+내 컴퓨터에서 미리 보려면 아래를 실행하고 <http://localhost:8000>을 엽니다.
+
+```bash
+python -m http.server 8000 --directory docs
+```
+
+`parameters.py`, 반응식, 퀴즈, AI 모델을 바꾸었다면 사이트 자료를 다시 만든 뒤 커밋하고 올립니다.
+
+```bash
+python -m tools.export_web
+```
+
+속도식이나 해설 문장을 바꾸었다면 `docs/engine.js`도 함께 고쳐야 합니다. 두 버전이 어긋나면 아래 테스트가 실패합니다(Node.js 필요).
+
+```bash
+python -m pytest tests/test_web.py
+```
+
+Streamlit판과 다른 점: LLM 해설이 없습니다(공개된 파일에는 API 키를 숨길 수 없음). AI 학습실은 한 단계 예측만 연습하는 간단한 학습이고, 모델은 `.json` 파일로 저장합니다.
+
+### Streamlit Community Cloud
 
 GitHub 저장소를 [Streamlit Community Cloud](https://share.streamlit.io)에 연결하면 누구나 열 수 있는 주소가 생깁니다.
 
@@ -182,12 +213,13 @@ python -m ml.dataset
 
 ## AI 학습과 평가
 
-학습된 모델은 `saved_models/` 폴더에 저장됩니다. 광합성 모델이 들어 있고, 세포호흡 모델은 학습 중입니다. 모델이 없는 모드는 계산 엔진으로 작동합니다.
+학습된 모델은 `saved_models/` 폴더에 저장됩니다. 세포호흡과 광합성 모델이 들어 있습니다. 모델이 없는 모드는 계산 엔진으로 작동합니다.
 
 시험 데이터 300개로 평가한 결과입니다. 전체 오차는 물질마다 표준편차로 나눈 평균 절대 오차이며 작을수록 좋습니다.
 
 | 모드 | 끝까지 이어서 예측한 오차 | 변화가 없다고 답할 때의 오차 | 가장 크게 틀린 1개 |
 |---|---|---|---|
+| 세포호흡 | 0.022 | 0.918 | 0.229 |
 | 광합성 | 0.020 | 0.991 | 0.120 |
 
 짧게 시험해 보기(다른 폴더에 저장하므로 기본 모델은 그대로입니다):
@@ -265,4 +297,6 @@ print(limiting_factors(result).loc[[4, 6, 15]])
 | `ml/predict.py` | 저장된 모델로 예측, 학습 범위 경고 |
 | `notebooks/train_colab.ipynb` | Google Colab 학습용 노트북 |
 | `saved_models/` | 학습된 모델 |
+| `docs/` | GitHub Pages용 사이트(`engine.js` 계산·예측·해설, `diagram.js` 그림, `lab.js` 학습, `app.js` 화면) |
+| `tools/export_web.py` | 파이썬의 설정과 모델을 `docs/data.js`로 내보내기 |
 | `tests/` | 보존 법칙, ATP 수율과 요구량, 조건별 변화 테스트 |
