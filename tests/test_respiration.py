@@ -103,6 +103,15 @@ def test_conservation_with_random_inputs(seed):
     assert_conserved(simulate(inputs, t_end=20, dt=0.5, events=events))
 
 
+def test_amounts_stay_accurate_when_pyruvate_runs_out():
+    """세포질 피루브산이 바닥나는 순간에도 물질량 계산식의 오차가 커지지 않아야 한다."""
+    r = simulate({"glucose": 27.357, "pi": 4.079, "nad": 1.584, "fad": 0.127,
+                  "pyruvate": 3.176, "atp_demand": 32.863}, t_end=30, dt=0.5)
+    n = r.amounts.to_numpy()
+    expected = n[:-1] + r.extents.to_numpy() @ NETWORK.stoich.T
+    np.testing.assert_allclose(n[1:], expected, atol=1e-6)
+
+
 def test_glycolysis_cannot_start_without_atp():
     result = simulate({"atp": 0, "adp": 3.6, "o2": 0, "fad": 0, "atp_demand": 0})
     assert result.total_extents().glycolysis < 1e-6

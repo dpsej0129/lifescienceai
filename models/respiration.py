@@ -125,7 +125,9 @@ def reaction_rates(amounts: np.ndarray, env: Mapping[str, float],
     lactate = (k["vmax_ldh"] * saturation(pyr_c, k["km_ldh_pyruvate"])
                * saturation(nadh_c, k["km_ldh_nadh"]))
     # 바탕질의 피루브산 농도가 세포질만큼 높아지면 더 들어가지 않는다.
-    transport = (k["vmax_pyr_transport"] * max(0.0, pyr_c - pyr_m)
+    # 계산 오차로 세포질 농도가 미세한 음수가 되면 0으로 되돌아오도록 음수를 그대로 쓴다.
+    gradient = max(pyr_c - max(pyr_m, 0.0), min(pyr_c, 0.0))
+    transport = (k["vmax_pyr_transport"] * gradient
                  / (k["km_pyr_transport"] + pyr_c + pyr_m))
     shuttle = (k["vmax_shuttle"] * saturation(nadh_c, k["km_shuttle_nadh"])
                * saturation(nad_m, k["km_shuttle_nad"]))
