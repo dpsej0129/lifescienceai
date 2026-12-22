@@ -1,11 +1,12 @@
 """모든 설정을 모아 둔 파일: 용어, ATP 환산값, 구획 부피, 속도 상수, 초기량, 프리셋.
 
 [단위 약속]
-- 기준 크기: 세포 1 L  (세포 하나가 아니라 세포를 1 L만큼 모은 양이라고 생각한다)
+- 기준 크기: 세포호흡은 세포 1 L, 광합성은 엽록체 1 L
+             (세포 하나가 아니라 세포를 1 L만큼 모은 양이라고 생각한다)
 - 물질의 양: mmol = 0.001 mol
 - 농도     : mM = mmol/L  (농도 = 물질의 양 ÷ 그 물질이 들어 있는 구획의 부피)
 - 시간     : 분(min)
-- 반응 속도: mmol/min  (세포 1 L 기준)
+- 반응 속도: mmol/min  (기준 크기 1 L당)
 
 [수치의 출처]
 아래 속도 상수, 부피, 기본량은 문헌에서 옮긴 값이 아니다. 교과서에 나오는 변화의
@@ -35,6 +36,22 @@ TERMS = {
     "chemiosmosis": "화학삼투",
     "substrate_level": "기질수준 인산화",
     "lactate_fermentation": "젖산 발효",
+    # 엽록체의 장소
+    "chloroplast": "엽록체",
+    "thylakoid_membrane": "타이라코이드 막",
+    "lumen": "타이라코이드 내부",
+    "stroma": "스트로마",
+    "outside_chloroplast": "엽록체 밖(세포질)",
+    # 광합성 단계
+    "light_reaction": "명반응",
+    "photolysis": "물의 광분해",
+    "noncyclic_flow": "비순환 전자 흐름",
+    "cyclic_flow": "순환 전자 흐름",
+    "photophosphorylation": "광인산화",
+    "calvin_cycle": "탄소 고정반응(캘빈회로)",
+    "carbon_fixation": "탄소 고정",
+    "reduction": "3-PG의 환원",
+    "regeneration": "RuBP의 재생",
 }
 
 # ---------------------------------------------------------------------------
@@ -133,6 +150,7 @@ class InputSpec:
     default: float
     low: float
     high: float
+    choices: tuple[float, ...] = ()  # 비어 있지 않으면 이 값만 입력할 수 있다.
 
 
 RESP_INPUTS = {
@@ -149,7 +167,7 @@ RESP_INPUTS = {
     "lactate": InputSpec("젖산", "mmol", 1.0, 0.0, 60.0),
     "co2": InputSpec("CO2", "mmol", 1.0, 0.0, 150.0),
     "atp_demand": InputSpec("ATP 소비 속도", "mmol/min", 2.0, 0.0, 40.0),
-    "rotenone": InputSpec("로테논 처리(0=끔, 1=켬)", "없음", 0.0, 0.0, 1.0),
+    "rotenone": InputSpec("로테논 처리(0=끔, 1=켬)", "없음", 0.0, 0.0, 1.0, (0, 1)),
 }
 
 # 기본값과 다른 항목만 적는다.
@@ -159,4 +177,89 @@ RESP_PRESETS = {
     "산소 부족": {"o2": 1.0},
     "포도당 부족": {"glucose": 0.3},
     "로테논 처리": {"rotenone": 1.0},
+}
+
+
+# ===========================================================================
+# 6. 광합성: ATP 환산값과 구획의 부피 (L, 엽록체 1 L 기준)
+# ===========================================================================
+# 물 2분자가 분해될 때(전자 4개) 타이라코이드 내부에 쌓이는 H+
+H_FROM_WATER = 4.0       # 물의 광분해에서 직접 나오는 H+
+H_PUMPED_BY_FLOW = 8.0   # 전자 4개가 전자전달계를 지나며 스트로마에서 옮겨 오는 H+
+H_PER_ATP_CHLOROPLAST = 14 / 3  # 엽록체에서 ATP 1분자를 합성할 때 나가는 H+ 수
+
+PHOTO_VOLUMES = {
+    "stroma": Param(0.80, "L", "스트로마"),
+    "lumen": Param(0.10, "L", "타이라코이드 내부"),
+    "thylakoid_membrane": Param(0.10, "L", "타이라코이드 막"),
+    # O2, CO2, H2O는 막을 쉽게 지난다고 가정한다.
+    "chloroplast": Param(1.00, "L", "엽록체 전체"),
+}
+
+# ---------------------------------------------------------------------------
+# 7. 광합성: 속도 상수
+#    명반응의 속도는 "물 2분자(전자 4개)를 처리하는 것"을 1회로 센다.
+# ---------------------------------------------------------------------------
+PHOTO_KINETICS = {
+    # 명반응
+    "vmax_photolysis": Param(8.0, "mmol/min", "광계 II의 물 분해 최대 속도(O2 기준)"),
+    "k_light": Param(300.0, "µmol/m²/s", "빛의 이용이 최대의 절반이 되는 빛의 세기"),
+    "km_h2o": Param(5.0, "mM", "물의 광분해: H2O"),
+    "electron_max": Param(1.0, "mmol", "전자전달계가 담을 수 있는 전자의 최대량"),
+    "vmax_noncyclic": Param(8.0, "mmol/min", "비순환 전자 흐름의 최대 속도(O2 기준)"),
+    "km_electron": Param(0.20, "mmol", "비순환 전자 흐름: 전자전달계의 전자"),
+    "km_nadp": Param(0.10, "mM", "비순환 전자 흐름: NADP+"),
+    "vmax_cyclic": Param(3.0, "mmol/min", "순환 전자 흐름의 최대 속도(전자 4개 기준)"),
+    "km_cyclic_nadph": Param(1.00, "mM", "순환 전자 흐름: NADPH가 많을수록 활발해짐"),
+    "h_max": Param(6.0, "mmol", "타이라코이드 내부에 더 쌓일 수 있는 H+의 최대 유효량"),
+    "vmax_atp_synthase": Param(25.0, "mmol/min", "ATP 합성효소의 최대 속도(ATP 기준)"),
+    "h_half": Param(2.0, "mmol", "ATP 합성효소 속도가 절반이 되는 H+의 유효량"),
+    "km_syn_adp": Param(0.10, "mM", "ATP 합성효소: ADP"),
+    "km_syn_pi": Param(0.30, "mM", "ATP 합성효소: 무기 인산"),
+    # 탄소 고정반응(적정 온도일 때의 값)
+    "vmax_fixation": Param(4.0, "mmol/min", "탄소 고정의 최대 속도(CO2 기준)"),
+    "km_co2": Param(10.0, "mM", "탄소 고정: CO2"),
+    "km_rubp": Param(0.50, "mM", "탄소 고정: RuBP"),
+    "vmax_reduction": Param(20.0, "mmol/min", "3-PG 환원의 최대 속도"),
+    "km_pga": Param(2.00, "mM", "3-PG의 환원: 3-PG"),
+    "km_red_atp": Param(0.30, "mM", "3-PG의 환원: ATP"),
+    "km_red_nadph": Param(0.10, "mM", "3-PG의 환원: NADPH"),
+    "vmax_regeneration": Param(3.0, "mmol/min", "RuBP 재생의 최대 속도(G3P 5분자당 1회)"),
+    "km_reg_g3p": Param(0.50, "mM", "RuBP의 재생: G3P"),
+    "km_reg_atp": Param(0.30, "mM", "RuBP의 재생: ATP"),
+    "vmax_glucose": Param(2.0, "mmol/min", "포도당 합성의 최대 속도"),
+    "km_glucose_g3p": Param(1.00, "mM", "포도당 합성: G3P"),
+    # 온도
+    "temp_optimum": Param(30.0, "°C", "탄소 고정반응 효소의 적정 온도"),
+    "temp_max": Param(50.0, "°C", "효소가 작용하지 못하게 되는 온도"),
+    # 제한 요인 판정(반응 속도 계산에는 쓰지 않는다)
+    "light_support": Param(4.5, "mmol/min", "빛이 충분할 때 명반응이 뒷받침할 수 있는 CO2 고정 속도",
+                           "교육용 추정값(이 모델에서 조건을 바꾸어 계산한 결과에 맞춤)"),
+    "enough": Param(0.85, "비율", "세 요인이 모두 이 비율 이상이면 뚜렷한 제한 요인이 없다고 본다"),
+}
+
+# ---------------------------------------------------------------------------
+# 8. 광합성: 입력 항목과 프리셋
+# ---------------------------------------------------------------------------
+PHOTO_INPUTS = {
+    "co2": InputSpec("CO2", "mmol", 100.0, 0.0, 150.0),
+    "h2o": InputSpec("H2O", "mmol", 500.0, 0.0, 1000.0),
+    "light": InputSpec("빛의 세기", "µmol/m²/s", 1000.0, 0.0, 2000.0),
+    "temperature": InputSpec("온도", "°C", 25.0, 0.0, 50.0),
+    "adp": InputSpec("ADP", "mmol", 1.0, 0.0, 10.0),
+    "atp": InputSpec("ATP", "mmol", 1.0, 0.0, 10.0),
+    "pi": InputSpec("무기 인산(Pi)", "mmol", 15.0, 0.0, 30.0),
+    "nadp": InputSpec("NADP+", "mmol", 0.5, 0.0, 5.0),
+    "nadph": InputSpec("NADPH", "mmol", 0.5, 0.0, 5.0),
+    "rubp": InputSpec("RuBP", "mmol", 2.0, 0.0, 10.0),
+    "pga": InputSpec("3-PG", "mmol", 3.0, 0.0, 20.0),
+    "g3p": InputSpec("G3P", "mmol", 0.5, 0.0, 10.0),
+    "o2": InputSpec("O2", "mmol", 1.0, 0.0, 150.0),
+}
+
+PHOTO_PRESETS = {
+    "맑은 낮": {},
+    "흐린 날": {"light": 100.0},
+    "빛 차단": {"light": 0.0},
+    "CO2 차단": {"co2": 0.0},
 }

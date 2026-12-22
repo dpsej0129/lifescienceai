@@ -15,8 +15,9 @@ import numpy as np
 import pandas as pd
 
 import parameters as P
-from models.engine import (Event, InputError, Network, Reaction, SimulationResult,
-                           Species, check_number, run)
+from models.engine import (Network, Reaction, SimulationResult, Species,
+                           prepare_events, prepare_inputs, prepare_kinetics, run,
+                           saturation)
 
 T = P.TERMS
 
@@ -95,7 +96,7 @@ VOLUME = {name: p.value for name, p in P.RESP_VOLUMES.items()}
 _VOLUMES = np.array([VOLUME[NETWORK.info[s].place] for s in NETWORK.species])
 
 ENV_KEYS = ("atp_demand", "rotenone")
-EVENT_KEYS = ("glucose", "o2", *ENV_KEYS)  # 실행 도중에 바꿀 수 있는 항목
+EVENT_AMOUNTS = ("glucose", "o2")  # 환경 조건과 함께 실행 도중에 바꿀 수 있는 물질
 
 # 화면에 보여 줄 물질. 두 구획에 나뉜 물질은 합친다.
 _OBSERVED = {
@@ -105,11 +106,6 @@ _OBSERVED = {
     "nad": ("nad_c", "nad_m"), "nadh": ("nadh_c", "nadh_m"),
     "fad": ("fad",), "fadh2": ("fadh2",), "acetyl_coa": ("acetyl_coa",),
 }
-
-
-def _sat(concentration: float, half: float) -> float:
-    """미카엘리스-멘텐 식의 포화 비율: 물질이 없으면 0, 충분하면 1에 가깝다."""
-    return concentration / (half + concentration)
 
 
 def reaction_rates(amounts: np.ndarray, env: Mapping[str, float],
@@ -122,60 +118,35 @@ def reaction_rates(amounts: np.ndarray, env: Mapping[str, float],
     # 투자 단계에는 ATP 2분자가 필요하므로 ATP 농도의 제곱을 쓴다. ATP가 전혀 없을 때
     # 계산 오차만으로 해당이 저절로 시작되거나 거꾸로 진행되는 것도 막아 준다.
     priming = max(atp, 0.0) ** 2 / (k["km_glc_atp"] ** 2 + atp ** 2)
-    glycolysis = (k["vmax_glycolysis"] * _sat(glc, k["km_glc_glucose"])
-                  * _sat(nad_c, k["km_glc_nad"]) * _sat(adp, k["km_glc_adp"])
-                  * _sat(pi, k["km_glc_pi"]) * priming
+    glycolysis = (k["vmax_glycolysis"] * saturation(glc, k["km_glc_glucose"])
+                  * saturation(nad_c, k["km_glc_nad"]) * saturation(adp, k["km_glc_adp"])
+                  * saturation(pi, k["km_glc_pi"]) * priming
                   / (1 + (atp / k["ki_glc_atp"]) ** 2))
-    lactate = (k["vmax_ldh"] * _sat(pyr_c, k["km_ldh_pyruvate"])
-               * _sat(nadh_c, k["km_ldh_nadh"]))
+    lactate = (k["vmax_ldh"] * saturation(pyr_c, k["km_ldh_pyruvate"])
+               * saturation(nadh_c, k["km_ldh_nadh"]))
     # 바탕질의 피루브산 농도가 세포질만큼 높아지면 더 들어가지 않는다.
     transport = (k["vmax_pyr_transport"] * max(0.0, pyr_c - pyr_m)
                  / (k["km_pyr_transport"] + pyr_c + pyr_m))
-    shuttle = (k["vmax_shuttle"] * _sat(nadh_c, k["km_shuttle_nadh"])
-               * _sat(nad_m, k["km_shuttle_nad"]))
+    shuttle = (k["vmax_shuttle"] * saturation(nadh_c, k["km_shuttle_nadh"])
+               * saturation(nad_m, k["km_shuttle_nad"]))
     # NADH가 쌓이면 NAD+가 결합할 자리를 놓고 경쟁하므로 km이 커지는 효과가 난다.
-    pdh = (k["vmax_pdh"] * _sat(pyr_m, k["km_pdh_pyruvate"]) * _sat(coa, k["km_pdh_coa"])
-           * _sat(nad_m, k["km_pdh_nad"] * (1 + nadh_m / k["ki_pdh_nadh"])))
-    tca = (k["vmax_tca"] * _sat(accoa, k["km_tca_accoa"])
-           * _sat(nad_m, k["km_tca_nad"] * (1 + nadh_m / k["ki_tca_nadh"]))
-           * _sat(fad, k["km_tca_fad"]) * _sat(adp, k["km_tca_adp"])
-           * _sat(pi, k["km_tca_pi"]))
+    pdh = (k["vmax_pdh"] * saturation(pyr_m, k["km_pdh_pyruvate"]) * saturation(coa, k["km_pdh_coa"])
+           * saturation(nad_m, k["km_pdh_nad"] * (1 + nadh_m / k["ki_pdh_nadh"])))
+    tca = (k["vmax_tca"] * saturation(accoa, k["km_tca_accoa"])
+           * saturation(nad_m, k["km_tca_nad"] * (1 + nadh_m / k["ki_tca_nadh"]))
+           * saturation(fad, k["km_tca_fad"]) * saturation(adp, k["km_tca_adp"])
+           * saturation(pi, k["km_tca_pi"]))
     # H+가 막 사이 공간에 가득 쌓이면 더 퍼내기 어려워 전자전달이 느려진다.
-    room = max(0.0, 1 - h / k["h_max"]) * _sat(o2, k["km_etc_o2"])
-    etc_nadh = (k["vmax_etc_nadh"] * _sat(nadh_m, k["km_etc_nadh"]) * room
+    room = max(0.0, 1 - h / k["h_max"]) * saturation(o2, k["km_etc_o2"])
+    etc_nadh = (k["vmax_etc_nadh"] * saturation(nadh_m, k["km_etc_nadh"]) * room
                 * (1 - env["rotenone"]))
-    etc_fadh2 = k["vmax_etc_fadh2"] * _sat(fadh2, k["km_etc_fadh2"]) * room
+    etc_fadh2 = k["vmax_etc_fadh2"] * saturation(fadh2, k["km_etc_fadh2"]) * room
     synthase = (k["vmax_atp_synthase"] * h * abs(h) / (k["h_half"] ** 2 + h * h)
-                * _sat(adp, k["km_syn_adp"]) * _sat(pi, k["km_syn_pi"]))
-    use = env["atp_demand"] * _sat(atp, k["km_use_atp"])
+                * saturation(adp, k["km_syn_adp"]) * saturation(pi, k["km_syn_pi"]))
+    use = env["atp_demand"] * saturation(atp, k["km_use_atp"])
 
     return np.array([glycolysis, lactate, transport, shuttle, pdh, tca,
                      etc_nadh, etc_fadh2, synthase, use])
-
-
-def _check(key: object, value: object) -> float:
-    if key not in P.RESP_INPUTS:
-        raise InputError(f"알 수 없는 입력 항목입니다: {key}")
-    spec = P.RESP_INPUTS[key]
-    number = check_number(spec.label, value)
-    if not spec.low <= number <= spec.high:
-        raise InputError(f"'{spec.label}'은(는) {spec.low:g}~{spec.high:g} 사이로 "
-                         f"입력해 주세요. (입력값: {number:g}, 단위: {spec.unit})")
-    if key == "rotenone" and number not in (0, 1):
-        raise InputError("로테논 처리는 0(끔) 또는 1(켬)로 입력해 주세요.")
-    return number
-
-
-def prepare_inputs(inputs: Mapping[str, float] | None = None,
-                   preset: str | None = None) -> dict[str, float]:
-    """기본값 → 프리셋 → 사용자 입력 순서로 덮어쓰고 검사한다."""
-    if preset is not None and preset not in P.RESP_PRESETS:
-        raise InputError(f"없는 프리셋입니다: {preset} "
-                         f"(가능: {', '.join(P.RESP_PRESETS)})")
-    values = {key: spec.default for key, spec in P.RESP_INPUTS.items()}
-    values.update(P.RESP_PRESETS[preset] if preset else {})
-    values.update(inputs or {})
-    return {key: _check(key, value) for key, value in values.items()}
 
 
 def initial_amounts(values: Mapping[str, float]) -> dict[str, float]:
@@ -205,31 +176,11 @@ def simulate(inputs: Mapping[str, float] | None = None,
     events 예: [{"time": 10, "o2": 0}, {"time": 20, "rotenone": 1}]
     kinetics : 일부 속도 상수만 바꾸어 볼 때 쓴다. 예: {"vmax_ldh": 0}
     """
-    values = prepare_inputs(inputs, preset)
-    constants = {**DEFAULT_KINETICS, **(kinetics or {})}
-    unknown = set(constants) - set(DEFAULT_KINETICS)
-    if unknown:
-        raise InputError(f"알 수 없는 속도 상수입니다: {', '.join(sorted(unknown))}")
-
-    converted = []
-    for event in events:
-        change = dict(event)
-        if "time" not in change:
-            raise InputError("조건을 바꿀 시각(time)을 입력해 주세요.")
-        time = change.pop("time")
-        for key in change:
-            if key not in EVENT_KEYS:
-                raise InputError(f"실행 도중에 바꿀 수 없는 항목입니다: {key} "
-                                 f"(가능: {', '.join(EVENT_KEYS)})")
-        checked = {key: _check(key, value) for key, value in change.items()}
-        converted.append(Event(
-            time,
-            env={key: v for key, v in checked.items() if key in ENV_KEYS},
-            amounts={key: v for key, v in checked.items() if key not in ENV_KEYS}))
-
+    values = prepare_inputs(P.RESP_INPUTS, P.RESP_PRESETS, inputs, preset)
+    constants = prepare_kinetics(DEFAULT_KINETICS, kinetics)
     return run(NETWORK, lambda n, env: reaction_rates(n, env, constants),
                initial_amounts(values), {key: values[key] for key in ENV_KEYS},
-               t_end, dt, converted)
+               t_end, dt, prepare_events(P.RESP_INPUTS, events, ENV_KEYS, EVENT_AMOUNTS))
 
 
 def observed_amounts(result: SimulationResult) -> pd.DataFrame:
